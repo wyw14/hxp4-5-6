@@ -127,6 +127,14 @@ body {
   height: auto;
 }
 
+.origami-svg.replay-mode {
+  filter: brightness(0.95);
+}
+
+.origami-svg.replay-mode .fold-line-hit {
+  cursor: not-allowed;
+}
+
 .paper {
   fill: #fff8e7;
   stroke: #d4a574;
@@ -167,6 +175,22 @@ body {
   animation: hint-pulse 0.5s ease-in-out 4;
 }
 
+.fold-line.replay-fold .fold-line-path {
+  animation: replay-fold-pulse 0.8s ease-out;
+}
+
+.fold-line.replay-unfold .fold-line-path {
+  animation: replay-unfold-pulse 0.8s ease-out;
+}
+
+.fold-line.replay-fold .order-badge-bg {
+  animation: replay-badge-fold 0.8s ease-out;
+}
+
+.fold-line.replay-unfold .order-badge-bg {
+  animation: replay-badge-unfold 0.8s ease-out;
+}
+
 @keyframes hint-pulse {
   0%, 100% {
     stroke-width: 2;
@@ -175,6 +199,70 @@ body {
   50% {
     stroke-width: 5;
     opacity: 0.7;
+  }
+}
+
+@keyframes replay-fold-pulse {
+  0% {
+    stroke-width: 3;
+    stroke: #ff9800;
+    filter: drop-shadow(0 0 8px #ff9800);
+  }
+  50% {
+    stroke-width: 6;
+    stroke: #ffc107;
+    filter: drop-shadow(0 0 16px #ffc107);
+  }
+  100% {
+    stroke-width: 3;
+    stroke: #4caf50;
+    filter: none;
+  }
+}
+
+@keyframes replay-unfold-pulse {
+  0% {
+    stroke-width: 3;
+    stroke: #ff5722;
+    filter: drop-shadow(0 0 8px #ff5722);
+  }
+  50% {
+    stroke-width: 6;
+    stroke: #ff9800;
+    filter: drop-shadow(0 0 16px #ff9800);
+  }
+  100% {
+    stroke-width: 2;
+    stroke: #2196f3;
+    filter: none;
+  }
+}
+
+@keyframes replay-badge-fold {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.5);
+    fill: #ffc107;
+  }
+  100% {
+    transform: scale(1);
+    fill: #4caf50;
+  }
+}
+
+@keyframes replay-badge-unfold {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.5);
+    fill: #ff9800;
+  }
+  100% {
+    transform: scale(1);
+    fill: white;
   }
 }
 
@@ -263,6 +351,13 @@ body {
 
 .btn-secondary:hover {
   background: #e0e0e0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 .btn-next {

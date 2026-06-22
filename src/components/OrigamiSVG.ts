@@ -13,6 +13,7 @@ export class OrigamiSVG {
   private onUnfold: (lineId: string) => void;
   private paperGroup: SVGGElement;
   private foldStates: Map<string, boolean> = new Map();
+  private isReplaying: boolean = false;
 
   constructor(
     container: HTMLElement,
@@ -138,6 +139,7 @@ export class OrigamiSVG {
   }
 
   private toggleFold(lineId: string): void {
+    if (this.isReplaying) return;
     const isFolded = this.foldStates.get(lineId);
     if (isFolded) {
       this.unfoldLine(lineId);
@@ -146,11 +148,23 @@ export class OrigamiSVG {
     }
   }
 
+  setReplayMode(enabled: boolean): void {
+    this.isReplaying = enabled;
+    if (enabled) {
+      this.svg.classList.add('replay-mode');
+    } else {
+      this.svg.classList.remove('replay-mode');
+    }
+  }
+
   foldLine(lineId: string, notify = true): void {
     if (!this.foldStates.has(lineId)) return;
 
     this.foldStates.set(lineId, true);
     this.updateLineVisual(lineId, true);
+    if (this.isReplaying) {
+      this.addReplayHighlight(lineId, 'fold');
+    }
     if (notify) {
       this.onFold(lineId);
     }
@@ -162,10 +176,26 @@ export class OrigamiSVG {
 
     this.foldStates.set(lineId, false);
     this.updateLineVisual(lineId, false);
+    if (this.isReplaying) {
+      this.addReplayHighlight(lineId, 'unfold');
+    }
     if (notify) {
       this.onUnfold(lineId);
     }
     this.updatePaperTransform();
+  }
+
+  private addReplayHighlight(lineId: string, type: 'fold' | 'unfold'): void {
+    const lineGroup = this.paperGroup.querySelector(`[data-line-id="${lineId}"]`) as SVGGElement | null;
+    if (lineGroup) {
+      lineGroup.classList.remove('replay-fold', 'replay-unfold');
+      lineGroup.getBoundingClientRect();
+      lineGroup.classList.add(type === 'fold' ? 'replay-fold' : 'replay-unfold');
+
+      setTimeout(() => {
+        lineGroup.classList.remove('replay-fold', 'replay-unfold');
+      }, 800);
+    }
   }
 
   private updateLineVisual(lineId: string, folded: boolean): void {

@@ -1,10 +1,19 @@
 import type { Question, FoldLine } from '../data/questionBank';
 
+export type OperationType = 'fold' | 'unfold';
+
+export interface Operation {
+  type: OperationType;
+  lineId: string;
+  timestamp: number;
+}
+
 export class FoldStateManager {
   private question: Question;
   private foldedLines: Map<string, number> = new Map();
   private foldOrder: string[] = [];
   private currentStep: number = 0;
+  private operationHistory: Operation[] = [];
 
   constructor(question: Question) {
     this.question = question;
@@ -26,6 +35,11 @@ export class FoldStateManager {
     this.foldedLines.set(lineId, this.foldOrder.length + 1);
     this.foldOrder.push(lineId);
     this.currentStep++;
+    this.operationHistory.push({
+      type: 'fold',
+      lineId,
+      timestamp: Date.now()
+    });
     return true;
   }
 
@@ -41,6 +55,11 @@ export class FoldStateManager {
     this.foldedLines.delete(lineId);
     this.foldOrder.pop();
     this.currentStep--;
+    this.operationHistory.push({
+      type: 'unfold',
+      lineId,
+      timestamp: Date.now()
+    });
     return true;
   }
 
@@ -80,6 +99,15 @@ export class FoldStateManager {
     this.foldedLines.clear();
     this.foldOrder = [];
     this.currentStep = 0;
+    this.operationHistory = [];
+  }
+
+  getOperationHistory(): Operation[] {
+    return [...this.operationHistory];
+  }
+
+  hasOperationHistory(): boolean {
+    return this.operationHistory.length > 0;
   }
 
   getQuestion(): Question {

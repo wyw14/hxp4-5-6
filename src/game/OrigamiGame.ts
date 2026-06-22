@@ -2,7 +2,7 @@ import { questionBank, modelDescriptions, type Question } from '../data/question
 import { SeededRandom, generateSeed } from '../utils/random';
 import { OrigamiSVG } from '../components/OrigamiSVG';
 import { Model3DViewer } from '../components/Model3DViewer';
-import { FoldStateManager } from './FoldStateManager';
+import { FoldStateManager, type Operation } from './FoldStateManager';
 
 export interface GameState {
   currentQuestion: Question | null;
@@ -11,6 +11,7 @@ export interface GameState {
   stepsUsed: number;
   selectedModelId: string | null;
   gameStatus: 'idle' | 'playing' | 'won' | 'lost';
+  isReplaying: boolean;
 }
 
 export class OrigamiGame {
@@ -30,6 +31,8 @@ export class OrigamiGame {
   private resetBtn: HTMLButtonElement | null = null;
   private hintBtn: HTMLButtonElement | null = null;
   private nextBtn: HTMLButtonElement | null = null;
+  private replayBtn: HTMLButtonElement | null = null;
+  private replayTimer: number | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -39,7 +42,8 @@ export class OrigamiGame {
       level: 1,
       stepsUsed: 0,
       selectedModelId: null,
-      gameStatus: 'idle'
+      gameStatus: 'idle',
+      isReplaying: false
     };
     this.seed = generateSeed();
     this.rng = new SeededRandom(this.seed);
@@ -81,6 +85,7 @@ export class OrigamiGame {
             <div class="action-buttons">
               <button class="btn btn-secondary" id="reset-btn">🔄 重置</button>
               <button class="btn btn-secondary" id="hint-btn">💡 提示</button>
+              <button class="btn btn-secondary" id="replay-btn" style="display: none;">▶️ 回放过程</button>
             </div>
           </div>
 
@@ -105,11 +110,13 @@ export class OrigamiGame {
     this.resetBtn = this.container.querySelector('#reset-btn');
     this.hintBtn = this.container.querySelector('#hint-btn');
     this.nextBtn = this.container.querySelector('#next-btn');
+    this.replayBtn = this.container.querySelector('#replay-btn');
 
     this.submitBtn?.addEventListener('click', () => this.checkAnswer());
     this.resetBtn?.addEventListener('click', () => this.resetFolds());
     this.hintBtn?.addEventListener('click', () => this.showHint());
     this.nextBtn?.addEventListener('click', () => this.nextQuestion());
+    this.replayBtn?.addEventListener('click', () => this.startReplay());
   }
 
   private startGame(): void {
@@ -199,7 +206,7 @@ export class OrigamiGame {
   }
 
   private handleFold(lineId: string): void {
-    if (!this.foldStateManager || this.state.gameStatus !== 'playing') return;
+    if (!this.foldStateManager || this.state.gameStatus !== 'playing' || this.state.isReplaying) return;
 
     if (this.foldStateManager.fold(lineId)) {
       this.state.stepsUsed = this.foldStateManager.getCurrentStep();
@@ -216,7 +223,7 @@ export class OrigamiGame {
   }
 
   private handleUnfold(lineId: string): void {
-    if (!this.foldStateManager || this.state.gameStatus !== 'playing') return;
+    if (!this.foldStateManager || this.state.gameStatus !== 'playing' || this.state.isReplaying) return;
 
     if (this.foldStateManager.unfold(lineId)) {
       this.state.stepsUsed = this.foldStateManager.getCurrentStep();
@@ -291,6 +298,10 @@ export class OrigamiGame {
     if (this.submitBtn) {
       this.submitBtn.disabled = true;
     }
+
+    if (this.replayBtn && this.foldStateManager?.hasOperationHistory()) {
+      this.replayBtn.style.display = 'inline-block';
+    }
   }
 
   private highlightCorrectAnswer(): void {
@@ -306,11 +317,13 @@ export class OrigamiGame {
   }
 
   private resetFolds(): void {
+    this.stopReplay();
     this.origamiSVG?.reset();
     this.foldStateManager?.reset();
     this.state.stepsUsed = 0;
     this.state.gameStatus = 'playing';
     this.state.selectedModelId = null;
+    this.state.isReplaying = false;
 
     this.modelViewers.forEach(viewer => viewer.setSelected(false));
     this.container.querySelectorAll('.model-card').forEach(card => {
@@ -321,13 +334,16 @@ export class OrigamiGame {
     if (this.nextBtn) {
       this.nextBtn.style.display = 'none';
     }
+    if (this.replayBtn) {
+      this.replayBtn.style.display = 'none';
+    }
 
     this.hideMessage();
     this.updateStepsDisplay();
   }
 
   private showHint(): void {
-    if (!this.foldStateManager) return;
+    if (!this.foldStateManager || this.state.isReplaying) return;
 
     const nextLine = this.foldStateManager.getNextFoldLine();
 
@@ -345,13 +361,118 @@ export class OrigamiGame {
     }
   }
 
+  private startReplay(): void {
+    if (!this.foldStateManager || !this.origamiSVG || this.state.isReplaying) return;
+
+    const operations = this.foldStateManager.getOperationHistory();
+    if (operations.length === 0) return;
+
+    this.state.isReplaying = true;
+    this.origamiSVG.reset();
+    this.origamiSVG.setReplayMode(true);
+    this.state.stepsUsed = 0;
+    this.updateStepsDisplay();
+
+    if (this.replayBtn) {
+      this.replayBtn.textContent = '⏹️ 停止回放';
+      this.replayBtn.disabled = false;
+    }
+    if (this.resetBtn) {
+      this.resetBtn.disabled = true;
+    }
+    if (this.hintBtn) {
+      this.hintBtn.disabled = true;
+    }
+
+    this.showMessage('🎬 开始回放折叠过程...', 'info');
+
+    let currentIndex = 0;
+    const replaySpeed = 1000;
+
+    const executeNext = () => {
+      if (!this.state.isReplaying || currentIndex >= operations.length) {
+        this.stopReplay();
+        return;
+      }
+
+      const operation = operations[currentIndex];
+      this.executeReplayOperation(operation, currentIndex, operations.length);
+
+      currentIndex++;
+      this.replayTimer = window.setTimeout(executeNext, replaySpeed);
+    };
+
+    executeNext();
+  }
+
+  private executeReplayOperation(operation: Operation, index: number, total: number): void {
+    if (!this.origamiSVG) return;
+
+    const line = this.foldStateManager?.getFoldLines().find(l => l.id === operation.lineId);
+    const stepNum = index + 1;
+
+    if (operation.type === 'fold') {
+      this.origamiSVG.foldLine(operation.lineId, false);
+      this.state.stepsUsed = this.origamiSVG.getFoldedCount();
+      this.updateStepsDisplay();
+      if (line) {
+        this.showMessage(`🎬 回放第 ${stepNum}/${total} 步：折叠 - 第${line.order}步 ${this.formatFoldType(line.type)}`, 'info');
+      }
+    } else {
+      this.origamiSVG.unfoldLine(operation.lineId, false);
+      this.state.stepsUsed = this.origamiSVG.getFoldedCount();
+      this.updateStepsDisplay();
+      if (line) {
+        this.showMessage(`🎬 回放第 ${stepNum}/${total} 步：撤销 - 第${line.order}步 ${this.formatFoldType(line.type)}`, 'info');
+      }
+    }
+  }
+
+  private stopReplay(): void {
+    if (this.replayTimer) {
+      clearTimeout(this.replayTimer);
+      this.replayTimer = null;
+    }
+
+    this.state.isReplaying = false;
+    this.origamiSVG?.setReplayMode(false);
+
+    if (this.replayBtn) {
+      this.replayBtn.textContent = '▶️ 回放过程';
+      this.replayBtn.disabled = false;
+    }
+    if (this.resetBtn) {
+      this.resetBtn.disabled = false;
+    }
+    if (this.hintBtn) {
+      this.hintBtn.disabled = false;
+    }
+
+    if (this.foldStateManager) {
+      this.state.stepsUsed = this.foldStateManager.getCurrentStep();
+      this.updateStepsDisplay();
+    }
+
+    if (this.state.gameStatus === 'won' || this.state.gameStatus === 'lost') {
+      this.origamiSVG?.reset();
+      const foldedIds = this.foldStateManager?.getFoldedLineIds() || [];
+      foldedIds.forEach(id => this.origamiSVG?.foldLine(id, false));
+      this.showMessage('✅ 回放完成', 'success');
+    }
+  }
+
   private nextQuestion(): void {
+    this.stopReplay();
     this.currentQuestionIndex++;
     this.state.level++;
+    this.state.isReplaying = false;
     this.loadQuestion(this.currentQuestionIndex);
 
     if (this.nextBtn) {
       this.nextBtn.style.display = 'none';
+    }
+    if (this.replayBtn) {
+      this.replayBtn.style.display = 'none';
     }
     this.hideMessage();
   }
